@@ -6,6 +6,7 @@ import SlideRow from './components/SlideRow';
 import HistoryView from './components/HistoryView';
 import { ImageGeneratorFactory } from './services/imageGeneratorFactory';
 import { fileToBase64 } from './services/generators/geminiGenerator';
+import { loadSlides, saveSlides, readLegacySlides, clearLegacySlides } from './services/slideStorage';
 
 const DEFAULT_SETTINGS: GenerationSettings = {
   pptStyle: '',
@@ -52,21 +53,6 @@ const loadSavedSettings = (): GenerationSettings => {
   return DEFAULT_SETTINGS;
 };
 
-const loadSavedSlides = (): SlideData[] => {
-  try {
-    const saved = localStorage.getItem('bananaslide-slides');
-    if (saved) {
-      const slides = JSON.parse(saved);
-      if (Array.isArray(slides) && slides.length > 0) {
-        return slides;
-      }
-    }
-  } catch (e) {
-    console.error('Failed to load slides', e);
-  }
-  return [createEmptySlide(), createEmptySlide()];
-};
-
 const createEmptySlide = (): SlideData => ({
   id: crypto.randomUUID(),
   contentPrompt: '',
@@ -76,26 +62,14 @@ const createEmptySlide = (): SlideData => ({
   status: 'idle'
 });
 
-// 生成的高清图 base64 体积远超 localStorage 配额，超限时降级只保存文本状态，避免写入异常导致页面崩溃
-const persistSlides = (slides: SlideData[]) => {
-  try {
-    localStorage.setItem('bananaslide-slides', JSON.stringify(slides));
-  } catch {
-    try {
-      const slim = slides.map(slide => ({ ...slide, contentImage: null, generatedImages: [] }));
-      localStorage.setItem('bananaslide-slides', JSON.stringify(slim));
-      console.warn('本地存储空间不足，仅保存了幻灯片文本内容');
-    } catch (e) {
-      console.warn('幻灯片本地保存失败，已跳过', e);
-    }
-  }
-};
+const createDefaultSlides = (): SlideData[] => [createEmptySlide(), createEmptySlide()];
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'workspace' | 'history'>('workspace');
   const [settings, setSettings] = useState<GenerationSettings>(loadSavedSettings);
   const [apiKeys, setApiKeys] = useState<ApiKeys>(loadSavedApiKeys);
-  const [slides, setSlides] = useState<SlideData[]>(loadSavedSlides);
+  const [slides, setSlides] = useState<SlideData[]>(createDefaultSlides);
+  const [slidesLoaded, setSlidesLoaded] = useState(false);
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
@@ -111,8 +85,41 @@ const App: React.FC = () => {
   }, [settings]);
 
   useEffect(() => {
-    persistSlides(slides);
-  }, [slides]);
+    let cancelled = false;
+
+    const restoreSlides = async () => {
+      try {
+        const stored = await loadSlides();
+        if (cancelled) return;
+        if (stored) {
+          setSlides(stored);
+        } else {
+          const legacy = readLegacySlides();
+          if (legacy) {
+            setSlides(legacy);
+            await saveSlides(legacy);
+            clearLegacySlides();
+          }
+        }
+      } catch (e) {
+        console.warn('读取幻灯片本地数据失败', e);
+      } finally {
+        if (!cancelled) setSlidesLoaded(true);
+      }
+    };
+
+    restoreSlides();
+    return () => { cancelled = true; };
+  }, []);
+
+  // 图片为 base64 大对象，localStorage 装不下，改用 IndexedDB；写入做防抖避免频繁落盘
+  useEffect(() => {
+    if (!slidesLoaded) return;
+    const timer = setTimeout(() => {
+      saveSlides(slides).catch(e => console.warn('幻灯片本地保存失败', e));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [slides, slidesLoaded]);
 
   const addSlide = () => {
     setSlides(prev => [...prev, createEmptySlide()]);
