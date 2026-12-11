@@ -1,8 +1,0 @@
-{
-  "rewrites": [
-    {
-      "source": "/volcengine-api/:path*",
-      "destination": "https://ark.cn-beijing.volces.com/api/v3/:path*"
-    }
-  ]
-}

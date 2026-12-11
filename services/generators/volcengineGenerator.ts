@@ -34,7 +34,7 @@ export class VolcengineGenerator implements ImageGenerator {
 
   constructor(credentials: VolcengineCredentials) {
     this.apiKey = credentials.secretKey;
-    this.baseUrl = PROXY_BASE;
+    this.baseUrl = import.meta.env.PROD ? DIRECT_BASE : PROXY_BASE;
   }
 
   private getModelName(model: VolcengineModel): string {
