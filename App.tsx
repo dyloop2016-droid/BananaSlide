@@ -76,6 +76,21 @@ const createEmptySlide = (): SlideData => ({
   status: 'idle'
 });
 
+// 生成的高清图 base64 体积远超 localStorage 配额，超限时降级只保存文本状态，避免写入异常导致页面崩溃
+const persistSlides = (slides: SlideData[]) => {
+  try {
+    localStorage.setItem('bananaslide-slides', JSON.stringify(slides));
+  } catch {
+    try {
+      const slim = slides.map(slide => ({ ...slide, contentImage: null, generatedImages: [] }));
+      localStorage.setItem('bananaslide-slides', JSON.stringify(slim));
+      console.warn('本地存储空间不足，仅保存了幻灯片文本内容');
+    } catch (e) {
+      console.warn('幻灯片本地保存失败，已跳过', e);
+    }
+  }
+};
+
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'workspace' | 'history'>('workspace');
   const [settings, setSettings] = useState<GenerationSettings>(loadSavedSettings);
@@ -96,7 +111,7 @@ const App: React.FC = () => {
   }, [settings]);
 
   useEffect(() => {
-    localStorage.setItem('bananaslide-slides', JSON.stringify(slides));
+    persistSlides(slides);
   }, [slides]);
 
   const addSlide = () => {
