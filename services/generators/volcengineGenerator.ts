@@ -175,6 +175,9 @@ export class VolcengineGenerator implements ImageGenerator {
         } catch {
           errorMsg = errorText || errorMsg;
         }
+        if (errorMsg.toLowerCase().includes('sensitive information')) {
+          throw new Error(`文案未通过火山方舟内容审核：请精简页面内容并移除可能违规的表述后重试，或切换到 Seedream 4.5 模型。原始提示：${errorMsg}`);
+        }
         throw new Error(errorMsg);
       }
 
