@@ -137,10 +137,13 @@ export class VolcengineGenerator implements ImageGenerator {
       size: size,
       n: 1,
       response_format: "b64_json",
-      sequential_image_generation: "disabled",
       stream: false,
       watermark: false
     };
+
+    if (settings.volcengineModel !== VolcengineModel.SEEDDREAM_5_5) {
+      requestBody.sequential_image_generation = "disabled";
+    }
 
     if (slideImage) {
       requestBody.image = `data:image/png;base64,${slideImage}`;
