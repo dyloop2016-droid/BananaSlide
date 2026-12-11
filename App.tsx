@@ -52,6 +52,21 @@ const loadSavedSettings = (): GenerationSettings => {
   return DEFAULT_SETTINGS;
 };
 
+const loadSavedSlides = (): SlideData[] => {
+  try {
+    const saved = localStorage.getItem('bananaslide-slides');
+    if (saved) {
+      const slides = JSON.parse(saved);
+      if (Array.isArray(slides) && slides.length > 0) {
+        return slides;
+      }
+    }
+  } catch (e) {
+    console.error('Failed to load slides', e);
+  }
+  return [createEmptySlide(), createEmptySlide()];
+};
+
 const createEmptySlide = (): SlideData => ({
   id: crypto.randomUUID(),
   contentPrompt: '',
@@ -65,7 +80,7 @@ const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'workspace' | 'history'>('workspace');
   const [settings, setSettings] = useState<GenerationSettings>(loadSavedSettings);
   const [apiKeys, setApiKeys] = useState<ApiKeys>(loadSavedApiKeys);
-  const [slides, setSlides] = useState<SlideData[]>([createEmptySlide(), createEmptySlide()]);
+  const [slides, setSlides] = useState<SlideData[]>(loadSavedSlides);
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
@@ -79,6 +94,10 @@ const App: React.FC = () => {
     const { referenceImage, ...settingsToSave } = settings;
     localStorage.setItem('bananaslide-settings', JSON.stringify(settingsToSave));
   }, [settings]);
+
+  useEffect(() => {
+    localStorage.setItem('bananaslide-slides', JSON.stringify(slides));
+  }, [slides]);
 
   const addSlide = () => {
     setSlides(prev => [...prev, createEmptySlide()]);

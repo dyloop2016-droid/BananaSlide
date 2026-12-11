@@ -40,9 +40,11 @@ export class VolcengineGenerator implements ImageGenerator {
   private getModelName(model: VolcengineModel): string {
     switch (model) {
       case VolcengineModel.SEEDDREAM_4_0:
-        return "doubao-seedream-4-0-251128";
+        return "doubao-seedream-4-0-250828";
       case VolcengineModel.SEEDDREAM_4_5:
         return "doubao-seedream-4-5-251128";
+      case VolcengineModel.SEEDDREAM_5_5:
+        return "doubao-seedream-5-5-261028";
       default:
         return "doubao-seedream-4-5-251128";
     }

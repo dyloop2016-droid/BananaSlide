@@ -27,7 +27,8 @@ export enum GeneratorType {
 
 export enum VolcengineModel {
   SEEDDREAM_4_0 = "seeddream-4.0",
-  SEEDDREAM_4_5 = "seeddream-4.5"
+  SEEDDREAM_4_5 = "seeddream-4.5",
+  SEEDDREAM_5_5 = "seeddream-5.5"
 }
 
 export enum VolcengineResolution {

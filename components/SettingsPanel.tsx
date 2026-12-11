@@ -122,6 +122,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({ settings, apiKeys, onSett
                     onChange={(e) => onSettingsChange({ ...settings, volcengineModel: e.target.value as VolcengineModel })}
                     className="w-full bg-white border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-orange-500"
                   >
+                    <option value={VolcengineModel.SEEDDREAM_5_5}>Seedream 5.5（最新）</option>
                     <option value={VolcengineModel.SEEDDREAM_4_5}>Seedream 4.5</option>
                     <option value={VolcengineModel.SEEDDREAM_4_0}>Seedream 4.0</option>
                   </select>
