@@ -11,7 +11,6 @@ import {
   VOLCENGINE_ASPECT_RATIOS
 } from '../types';
 import { ImageGeneratorFactory } from '../services/imageGeneratorFactory';
-import { fileToBase64 } from '../services/generators/geminiGenerator';
 import {
   Upload,
   X,
@@ -96,6 +95,32 @@ const compositeRegion = async (base64: string, patch: string, region: Region): P
   return toBase64(canvas.toDataURL('image/png'));
 };
 
+const MAX_REF_EDGE = 2048;
+
+// 参考图统一转为 PNG：后续缩略图、裁剪、接口都按 data:image/png 处理，直传 JPEG/WebP 会出现格式与声明不一致
+const fileToReferenceBase64 = (file: File): Promise<string> => {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      try {
+        const img = await loadImage(reader.result as string);
+        const scale = Math.min(1, MAX_REF_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.naturalWidth * scale);
+        canvas.height = Math.round(img.naturalHeight * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('无法处理参考图');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(toBase64(canvas.toDataURL('image/png')));
+      } catch (err) {
+        reject(err);
+      }
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+};
+
 const buildDesignPrompt = (settings: GenerationSettings, description: string, refCount: number) => {
   const lines: string[] = [];
   lines.push('你是资深视觉设计师，请完成一张高品质的单页视觉设计（幻灯片单页）。');
@@ -165,7 +190,7 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
     const next: string[] = [];
     for (const file of files.slice(0, remaining)) {
       try {
-        next.push(await fileToBase64(file));
+        next.push(await fileToReferenceBase64(file));
       } catch (err) {
         console.error('读取参考图失败', err);
       }
