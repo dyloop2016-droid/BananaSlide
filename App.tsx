@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Layout, History, Plus, Layers, Wand2, DownloadCloud, X } from 'lucide-react';
+import { Layout, History, Plus, Layers, Wand2, DownloadCloud, X, Brush } from 'lucide-react';
 import { GenerationSettings, SlideData, ModelType, AspectRatio, ImageSize, GeneratorType, ApiKeys, VolcengineModel, VolcengineResolution } from './types';
 import SettingsPanel from './components/SettingsPanel';
 import SlideRow from './components/SlideRow';
 import HistoryView from './components/HistoryView';
+import SinglePageDesign from './components/SinglePageDesign';
 import { ImageGeneratorFactory } from './services/imageGeneratorFactory';
 import { fileToBase64 } from './services/generators/geminiGenerator';
 import { loadSlides, saveSlides, readLegacySlides, clearLegacySlides } from './services/slideStorage';
@@ -65,7 +66,7 @@ const createEmptySlide = (): SlideData => ({
 const createDefaultSlides = (): SlideData[] => [createEmptySlide(), createEmptySlide()];
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'workspace' | 'history'>('workspace');
+  const [activeTab, setActiveTab] = useState<'workspace' | 'history' | 'single'>('workspace');
   const [settings, setSettings] = useState<GenerationSettings>(loadSavedSettings);
   const [apiKeys, setApiKeys] = useState<ApiKeys>(loadSavedApiKeys);
   const [slides, setSlides] = useState<SlideData[]>(createDefaultSlides);
@@ -242,6 +243,13 @@ const App: React.FC = () => {
             <span className="hidden md:inline">设计工作台</span>
           </button>
           <button
+            onClick={() => setActiveTab('single')}
+            className={`px-3 md:px-5 py-1.5 rounded-md text-sm font-semibold transition-all flex items-center gap-2 ${activeTab === 'single' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
+          >
+            <Brush size={16} strokeWidth={2} />
+            <span className="hidden md:inline">单页设计</span>
+          </button>
+          <button
             onClick={() => setActiveTab('history')}
             className={`px-3 md:px-5 py-1.5 rounded-md text-sm font-semibold transition-all flex items-center gap-2 ${activeTab === 'history' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
           >
@@ -250,6 +258,7 @@ const App: React.FC = () => {
           </button>
         </div>
 
+        {activeTab === 'workspace' && (
         <div className="flex items-center gap-2">
             <button 
               onClick={() => batchInputRef.current?.click()}
@@ -290,6 +299,7 @@ const App: React.FC = () => {
               <span className="hidden xl:inline">批量下载结果</span>
             </button>
         </div>
+        )}
       </header>
 
       <main className="flex-1 overflow-y-auto bg-gray-50 scroll-smooth">
@@ -338,6 +348,13 @@ const App: React.FC = () => {
             </div>
 
           </div>
+        ) : activeTab === 'single' ? (
+          <SinglePageDesign
+            settings={settings}
+            apiKeys={apiKeys}
+            onSettingsChange={setSettings}
+            onPreview={setPreviewImage}
+          />
         ) : (
           <HistoryView slides={slides} />
         )}

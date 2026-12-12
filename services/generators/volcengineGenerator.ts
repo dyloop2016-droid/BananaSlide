@@ -149,6 +149,48 @@ export class VolcengineGenerator implements ImageGenerator {
       requestBody.image = `data:image/png;base64,${slideImage}`;
     }
 
+    return this.requestImage(requestBody);
+  }
+
+  /**
+   * 单页设计：自由提示词 + 1~N 张参考图
+   */
+  async generateFromPrompt(
+    settings: GenerationSettings,
+    prompt: string,
+    images: string[]
+  ): Promise<string> {
+    if (!this.apiKey) {
+      throw new Error("火山方舟 API Key 未设置，请在设置中填写");
+    }
+
+    const modelName = this.getModelName(settings.volcengineModel);
+    const size = this.calculateSize(settings.volcengineResolution, settings.aspectRatio, settings.customAspectRatio);
+
+    const requestBody: any = {
+      model: modelName,
+      prompt: prompt,
+      size: size,
+      n: 1,
+      response_format: "b64_json",
+      stream: false,
+      watermark: false
+    };
+
+    if (settings.volcengineModel !== VolcengineModel.SEEDDREAM_5_5) {
+      requestBody.sequential_image_generation = "disabled";
+    }
+
+    if (images.length === 1) {
+      requestBody.image = `data:image/png;base64,${images[0]}`;
+    } else if (images.length > 1) {
+      requestBody.image = images.map(img => `data:image/png;base64,${img}`);
+    }
+
+    return this.requestImage(requestBody);
+  }
+
+  private async requestImage(requestBody: any): Promise<string> {
     const url = `${this.baseUrl}/images/generations`;
     console.log('Volcengine 请求URL:', url);
     console.log('Volcengine API Key长度:', this.apiKey.length);

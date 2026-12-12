@@ -95,10 +95,69 @@ export class GeminiGenerator implements ImageGenerator {
 
     parts.push({ text: fullPrompt });
 
-    // Resolve Aspect Ratio
-    let finalAspectRatio = settings.aspectRatio as string;
+    return this.requestWithParts(settings, parts);
+  }
+
+  /**
+   * 单页设计：自由提示词 + 多张参考图
+   */
+  async generateFromPrompt(
+    settings: GenerationSettings,
+    prompt: string,
+    images: string[]
+  ): Promise<string> {
+    const parts: any[] = images.map(img => ({
+      inlineData: {
+        mimeType: getMimeType(img),
+        data: img
+      }
+    }));
+    parts.push({ text: prompt });
+
+    return this.requestWithParts(settings, parts, this.resolveClosestAspectRatio(settings));
+  }
+
+  /**
+   * Gemini 只接受固定的比例档位，自定义比例映射到最接近的档位
+   */
+  private resolveClosestAspectRatio(settings: GenerationSettings): string {
+    const supported = ['1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'];
+    let ratio = settings.aspectRatio as string;
     if (settings.aspectRatio === AspectRatio.CUSTOM && settings.customAspectRatio) {
-      finalAspectRatio = settings.customAspectRatio;
+      ratio = settings.customAspectRatio;
+    }
+    if (supported.includes(ratio)) return ratio;
+
+    const [w, h] = ratio.split(':').map(Number);
+    if (!w || !h) return '16:9';
+
+    const target = w / h;
+    let best = '16:9';
+    let bestDiff = Infinity;
+    for (const candidate of supported) {
+      const [cw, ch] = candidate.split(':').map(Number);
+      const diff = Math.abs(Math.log((cw / ch) / target));
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = candidate;
+      }
+    }
+    return best;
+  }
+
+  private async requestWithParts(
+    settings: GenerationSettings,
+    parts: any[],
+    aspectRatio?: string
+  ): Promise<string> {
+    const ai = this.getClient();
+
+    let finalAspectRatio = aspectRatio;
+    if (!finalAspectRatio) {
+      finalAspectRatio = settings.aspectRatio as string;
+      if (settings.aspectRatio === AspectRatio.CUSTOM && settings.customAspectRatio) {
+        finalAspectRatio = settings.customAspectRatio;
+      }
     }
 
     const config: any = {
