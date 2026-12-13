@@ -1,8 +1,9 @@
 import { SlideData } from '../types';
 
 const DB_NAME = 'bananaslide';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'slides';
+const ASSETS_STORE = 'assets';
 const SLIDES_KEY = 'slides';
 const LEGACY_STORAGE_KEY = 'bananaslide-slides';
 
@@ -11,8 +12,12 @@ const openDb = (): Promise<IDBDatabase> => {
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
+      // 与 assetStorage 保持同一版本，避免低版本打开触发 VersionError 导致旧数据读不到
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
+      }
+      if (!db.objectStoreNames.contains(ASSETS_STORE)) {
+        db.createObjectStore(ASSETS_STORE, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);

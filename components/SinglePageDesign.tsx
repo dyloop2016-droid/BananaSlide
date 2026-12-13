@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   GenerationSettings,
   ApiKeys,
@@ -12,6 +12,13 @@ import {
 } from '../types';
 import { ImageGeneratorFactory } from '../services/imageGeneratorFactory';
 import {
+  loadAssets,
+  saveAsset,
+  snapshotSettings,
+  DesignAsset,
+  AssetVersion
+} from '../services/assetStorage';
+import {
   Upload,
   X,
   Sparkles,
@@ -20,7 +27,8 @@ import {
   ZoomIn,
   Brush,
   ImagePlus,
-  RotateCcw
+  RotateCcw,
+  FilePlus
 } from 'lucide-react';
 
 interface SinglePageDesignProps {
@@ -153,11 +161,14 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  const [sessionId, setSessionId] = useState<string>(() => crypto.randomUUID());
+  const [sessionCreatedAt, setSessionCreatedAt] = useState<number>(() => Date.now());
   const [referenceImages, setReferenceImages] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<'idle' | 'generating' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
-  const [versions, setVersions] = useState<string[]>([]);
+  const [versions, setVersions] = useState<string[]>([]);          // 仅图像，与 versionMeta 对齐
+  const [versionMeta, setVersionMeta] = useState<AssetVersion[]>([]); // 版本元数据（含类型/提示词/时间）
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const [selection, setSelection] = useState<Region | null>(null);
@@ -208,6 +219,86 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
     resetRegionState();
   };
 
+  // 把当前会话（参考图/描述/版本历史）写入设计资产库，刷新后不丢失
+  const persistSession = async (overrides?: {
+    versions?: AssetVersion[];
+    referenceImages?: string[];
+    description?: string;
+  }) => {
+    const versionsToSave = overrides?.versions ?? versionMeta;
+    const refsToSave = overrides?.referenceImages ?? referenceImages;
+    const descToSave = overrides?.description ?? description;
+    try {
+      const existing = (await loadAssets()).find(a => a.id === sessionId);
+      // 空状态不覆盖已有内容：避免恢复时读到旧记录后把版本历史写没了
+      const finalVersions = versionsToSave.length > 0 ? versionsToSave : (existing?.versions || []);
+      const finalRefs = refsToSave.length > 0 ? refsToSave : (existing?.referenceImages || []);
+      const finalDesc = descToSave.trim() ? descToSave : (existing?.description || '');
+      if (finalVersions.length === 0 && finalRefs.length === 0 && !finalDesc.trim()) return;
+
+      const now = Date.now();
+      const asset: DesignAsset = {
+        id: sessionId,
+        source: 'single',
+        title: finalDesc.trim() || '单页设计',
+        description: finalDesc,
+        referenceImages: finalRefs,
+        settings: snapshotSettings(settings),
+        versions: finalVersions,
+        createdAt: existing?.createdAt || sessionCreatedAt || now,
+        updatedAt: now
+      };
+      await saveAsset(asset);
+    } catch (e) {
+      console.warn('保存单页设计资产失败', e);
+    }
+  };
+
+  // 挂载时恢复最近一次单页会话，实现跨刷新续作
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const all = await loadAssets();
+        const mine = all.filter(a => a.source === 'single');
+        if (mine.length > 0 && !cancelled) {
+          const latest = mine[0]; // loadAssets 已按 updatedAt 降序
+          setSessionId(latest.id);
+          setSessionCreatedAt(latest.createdAt);
+          setReferenceImages(latest.referenceImages || []);
+          setDescription(latest.description || '');
+          setVersionMeta(latest.versions);
+          setVersions(latest.versions.map(v => v.image));
+          setCurrentIndex(0);
+          setStatus(latest.versions.length > 0 ? 'success' : 'idle');
+        }
+      } catch (e) {
+        console.warn('恢复单页设计会话失败', e);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  // 参考图/描述/版本变更时防抖落盘；生成或局部修改成功后会立即触发一次保存
+  useEffect(() => {
+    const timer = setTimeout(() => { persistSession(); }, 600);
+    return () => clearTimeout(timer);
+  }, [referenceImages, description, versionMeta]);
+
+  const startNewSession = async () => {
+    await persistSession(); // 先把当前会话保存下来，旧会话留在资产库中
+    setSessionId(crypto.randomUUID());
+    setSessionCreatedAt(Date.now());
+    setReferenceImages([]);
+    setDescription('');
+    setVersions([]);
+    setVersionMeta([]);
+    setCurrentIndex(0);
+    setStatus('idle');
+    setErrorMessage('');
+    resetRegionState();
+  };
+
   const handleGenerate = async () => {
     if (!description.trim() && referenceImages.length === 0) {
       setStatus('error');
@@ -226,10 +317,14 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
         referenceImages
       );
 
+      const now = Date.now();
+      const newMeta: AssetVersion[] = [{ image, kind: 'generate', createdAt: now }, ...versionMeta];
+      setVersionMeta(newMeta);
       setVersions(prev => [image, ...prev]);
       setCurrentIndex(0);
       setStatus('success');
       resetRegionState();
+      await persistSession({ versions: newMeta }); // 立即落盘，避免刷新丢失
     } catch (error: any) {
       console.error('单页设计生成失败:', error);
       setStatus('error');
@@ -298,9 +393,19 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
       );
       const merged = await compositeRegion(currentImage, patch, selection);
 
+      const now = Date.now();
+      const editMeta: AssetVersion = {
+        image: merged,
+        kind: 'edit',
+        prompt: editPrompt.trim(),
+        createdAt: now
+      };
+      const newMeta: AssetVersion[] = [editMeta, ...versionMeta];
+      setVersionMeta(newMeta);
       setVersions(prev => [merged, ...prev]);
       setCurrentIndex(0);
       resetRegionState();
+      await persistSession({ versions: newMeta }); // 局部修改结果也写入版本历史
     } catch (error: any) {
       console.error('局部修改失败:', error);
       setEditStatus('error');
@@ -330,9 +435,16 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
               <Brush size={16} />
             </div>
             <h2 className="text-base font-bold text-gray-900">单页设计</h2>
-            <span className="ml-auto text-[10px] font-bold px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 border border-yellow-200">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-yellow-100 text-yellow-700 border border-yellow-200">
               AGENT 模式
             </span>
+            <button
+              onClick={startNewSession}
+              title="保存当前会话并开始新的单页设计（旧会话保留在设计资产中）"
+              className="ml-auto flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 hover:text-gray-900 transition-colors"
+            >
+              <FilePlus size={12} /> 新建
+            </button>
           </div>
           <p className="text-xs text-gray-500 mt-2 leading-relaxed">
             上传 1~3 张参考图并描述设计想法，Agent 会整合参考图与提示词生成单页；生成后可框选区域做局部精修。

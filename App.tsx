@@ -1,13 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Layout, History, Plus, Layers, Wand2, DownloadCloud, X, Brush } from 'lucide-react';
+import { Layout, Images, Plus, Layers, Wand2, DownloadCloud, X, Brush } from 'lucide-react';
 import { GenerationSettings, SlideData, ModelType, AspectRatio, ImageSize, GeneratorType, ApiKeys, VolcengineModel, VolcengineResolution } from './types';
 import SettingsPanel from './components/SettingsPanel';
 import SlideRow from './components/SlideRow';
-import HistoryView from './components/HistoryView';
+import DesignAssets from './components/DesignAssets';
 import SinglePageDesign from './components/SinglePageDesign';
 import { ImageGeneratorFactory } from './services/imageGeneratorFactory';
 import { fileToBase64 } from './services/generators/geminiGenerator';
 import { loadSlides, saveSlides, readLegacySlides, clearLegacySlides } from './services/slideStorage';
+import { loadAssets, saveAsset, findAssetBySource, snapshotSettings, DesignAsset, AssetVersion } from './services/assetStorage';
 
 const DEFAULT_SETTINGS: GenerationSettings = {
   pptStyle: '',
@@ -66,7 +67,7 @@ const createEmptySlide = (): SlideData => ({
 const createDefaultSlides = (): SlideData[] => [createEmptySlide(), createEmptySlide()];
 
 const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'workspace' | 'history' | 'single'>('workspace');
+  const [activeTab, setActiveTab] = useState<'workspace' | 'single' | 'assets'>('workspace');
   const [settings, setSettings] = useState<GenerationSettings>(loadSavedSettings);
   const [apiKeys, setApiKeys] = useState<ApiKeys>(loadSavedApiKeys);
   const [slides, setSlides] = useState<SlideData[]>(createDefaultSlides);
@@ -94,12 +95,15 @@ const App: React.FC = () => {
         if (cancelled) return;
         if (stored) {
           setSlides(stored);
+          // 把已有工作台结果迁移进设计资产库，保证历史不丢失
+          await migrateWorkspaceSlidesToAssets(stored).catch(e => console.warn('迁移工作台资产失败', e));
         } else {
           const legacy = readLegacySlides();
           if (legacy) {
             setSlides(legacy);
             await saveSlides(legacy);
             clearLegacySlides();
+            await migrateWorkspaceSlidesToAssets(legacy).catch(e => console.warn('迁移工作台资产失败', e));
           }
         }
       } catch (e) {
@@ -157,6 +161,62 @@ const App: React.FC = () => {
     setSlides(prev => prev.filter(s => s.id !== id));
   };
 
+  // 把一次工作台生成结果写入设计资产库：同一 slide 的多次生成会在同一资产上追加版本，历史不丢失
+  const recordWorkspaceAsset = async (slide: SlideData, images: string[]) => {
+    if (images.length === 0) return;
+    try {
+      const now = Date.now();
+      const newVersions: AssetVersion[] = images.map(img => ({ image: img, kind: 'variant', createdAt: now }));
+      const existing = await findAssetBySource('workspace', slide.id);
+      if (existing) {
+        existing.versions = [...newVersions, ...existing.versions];
+        existing.updatedAt = now;
+        existing.title = slide.contentPrompt?.trim() || existing.title || `页面 ${slide.id.slice(0, 4)}`;
+        existing.settings = snapshotSettings(settings);
+        await saveAsset(existing);
+      } else {
+        const asset: DesignAsset = {
+          id: crypto.randomUUID(),
+          source: 'workspace',
+          sourceId: slide.id,
+          title: slide.contentPrompt?.trim() || `页面 ${slide.id.slice(0, 4)}`,
+          settings: snapshotSettings(settings),
+          versions: newVersions,
+          createdAt: now,
+          updatedAt: now
+        };
+        await saveAsset(asset);
+      }
+    } catch (e) {
+      console.warn('保存工作台设计资产失败', e);
+    }
+  };
+
+  // 启动时把已有的工作台结果（老数据）补录进资产库，已存在的跳过
+  const migrateWorkspaceSlidesToAssets = async (list: SlideData[]) => {
+    try {
+      const existing = await loadAssets();
+      const known = new Set(existing.filter(a => a.source === 'workspace').map(a => a.sourceId));
+      for (const slide of list) {
+        if (slide.generatedImages.length === 0 || known.has(slide.id)) continue;
+        const now = Date.now();
+        const versions: AssetVersion[] = slide.generatedImages.map(img => ({ image: img, kind: 'variant', createdAt: now }));
+        await saveAsset({
+          id: crypto.randomUUID(),
+          source: 'workspace',
+          sourceId: slide.id,
+          title: slide.contentPrompt?.trim() || `页面 ${slide.id.slice(0, 4)}`,
+          settings: snapshotSettings(settings),
+          versions,
+          createdAt: now,
+          updatedAt: now
+        });
+      }
+    } catch (e) {
+      console.warn('迁移工作台资产失败', e);
+    }
+  };
+
   const generateSlide = async (id: string) => {
     const slideIndex = slides.findIndex(s => s.id === id);
     if (slideIndex === -1) return;
@@ -178,6 +238,8 @@ const App: React.FC = () => {
         slide.variantCount
       );
       updateSlide(id, { status: 'success', generatedImages: images });
+      // 结果同步写入设计资产库，便于在「设计资产」中回看
+      await recordWorkspaceAsset(slide, images);
     } catch (error: any) {
       const errorMsg = error.toString();
       console.error('生成图片错误:', errorMsg);
@@ -250,11 +312,11 @@ const App: React.FC = () => {
             <span className="hidden md:inline">单页设计</span>
           </button>
           <button
-            onClick={() => setActiveTab('history')}
-            className={`px-3 md:px-5 py-1.5 rounded-md text-sm font-semibold transition-all flex items-center gap-2 ${activeTab === 'history' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
+            onClick={() => setActiveTab('assets')}
+            className={`px-3 md:px-5 py-1.5 rounded-md text-sm font-semibold transition-all flex items-center gap-2 ${activeTab === 'assets' ? 'bg-white shadow-sm text-gray-900' : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'}`}
           >
-            <History size={16} strokeWidth={2} />
-            <span className="hidden md:inline">历史记录</span>
+            <Images size={16} strokeWidth={2} />
+            <span className="hidden md:inline">设计资产</span>
           </button>
         </div>
 
@@ -356,7 +418,7 @@ const App: React.FC = () => {
             onPreview={setPreviewImage}
           />
         ) : (
-          <HistoryView slides={slides} />
+          <DesignAssets onPreview={setPreviewImage} />
         )}
       </main>
 
