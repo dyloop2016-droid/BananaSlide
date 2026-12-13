@@ -55,6 +55,17 @@
       html.dark .bg-white\/95 { background-color: rgba(15, 23, 42, 0.95) !important; }
       html.dark .bg-gray-900 { background-color: #334155 !important; }
 
+      /* 渐变背景（如 API 配置区 from-gray-50 to-gray-100）需覆盖渐变色标 */
+      html.dark .from-gray-50 {
+        --tw-gradient-from: #0f172a !important;
+        --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(15, 23, 42, 0)) !important;
+      }
+      html.dark .to-gray-100 { --tw-gradient-to: #1e293b !important; }
+      html.dark .from-gray-100 {
+        --tw-gradient-from: #1e293b !important;
+        --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to, rgba(30, 41, 59, 0)) !important;
+      }
+
       /* 文本 */
       html.dark .text-gray-900 { color: #f1f5f9 !important; }
       html.dark .text-gray-800 { color: #e2e8f0 !important; }
