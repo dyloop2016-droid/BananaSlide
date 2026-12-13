@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Layout, Images, Plus, Layers, Wand2, DownloadCloud, X, Brush } from 'lucide-react';
+import { Layout, Images, Plus, Layers, Wand2, DownloadCloud, X, Brush, Sun, Moon } from 'lucide-react';
 import { GenerationSettings, SlideData, ModelType, AspectRatio, ImageSize, GeneratorType, ApiKeys, VolcengineModel, VolcengineResolution } from './types';
 import SettingsPanel from './components/SettingsPanel';
 import SlideRow from './components/SlideRow';
@@ -76,8 +76,28 @@ const App: React.FC = () => {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [singleRefQueue, setSingleRefQueue] = useState<string[]>([]);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      const saved = localStorage.getItem('bananaslide-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+    } catch {}
+    return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  });
 
   const batchInputRef = useRef<HTMLInputElement>(null);
+
+  // 全局日间/夜间模式：切换 html.dark，样式覆盖见 index.html
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      localStorage.setItem('bananaslide-theme', theme);
+    } catch {}
+  }, [theme]);
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -312,7 +332,7 @@ const App: React.FC = () => {
       <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between flex-shrink-0 z-30 shadow-sm sticky top-0">
         <div className="flex items-center gap-3">
           <div className="bg-gradient-to-br from-yellow-400 to-yellow-600 text-white p-2 rounded-xl shadow-lg shadow-yellow-200/50">
-             <Layers size={22} className="text-gray-900" />
+             <Layers size={22} className="text-slate-900" />
           </div>
           <div className="hidden md:block">
             <h1 className="text-lg font-bold text-gray-900 tracking-tight leading-none">BananaSlide工作台</h1>
@@ -386,6 +406,15 @@ const App: React.FC = () => {
             </button>
         </div>
         )}
+
+        <button
+          onClick={() => setTheme(prev => (prev === 'dark' ? 'light' : 'dark'))}
+          title={theme === 'dark' ? '切换到日间模式' : '切换到夜间模式'}
+          className="ml-2 flex items-center gap-1.5 bg-gray-100 text-gray-700 px-3 py-2 rounded-lg hover:bg-gray-200 transition-all text-xs font-semibold flex-shrink-0"
+        >
+          {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+          <span className="hidden xl:inline">{theme === 'dark' ? '日间模式' : '夜间模式'}</span>
+        </button>
       </header>
 
       <main className="flex-1 overflow-y-auto bg-gray-50 scroll-smooth">
