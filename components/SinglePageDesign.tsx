@@ -28,7 +28,8 @@ import {
   Brush,
   ImagePlus,
   RotateCcw,
-  FilePlus
+  FilePlus,
+  Layout
 } from 'lucide-react';
 
 interface SinglePageDesignProps {
@@ -36,6 +37,9 @@ interface SinglePageDesignProps {
   apiKeys: ApiKeys;
   onSettingsChange: (newSettings: GenerationSettings) => void;
   onPreview: (image: string) => void;
+  pendingReferences: string[];
+  onPendingReferencesHandled: () => void;
+  onSendToWorkspaceRef: (image: string) => void;
 }
 
 interface Region {
@@ -156,7 +160,10 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
   settings,
   apiKeys,
   onSettingsChange,
-  onPreview
+  onPreview,
+  pendingReferences,
+  onPendingReferencesHandled,
+  onSendToWorkspaceRef
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -164,6 +171,7 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
   const [sessionId, setSessionId] = useState<string>(() => crypto.randomUUID());
   const [sessionCreatedAt, setSessionCreatedAt] = useState<number>(() => Date.now());
   const [referenceImages, setReferenceImages] = useState<string[]>([]);
+  const [refNotice, setRefNotice] = useState('');
   const [description, setDescription] = useState('');
   const [status, setStatus] = useState<'idle' | 'generating' | 'success' | 'error'>('idle');
   const [errorMessage, setErrorMessage] = useState('');
@@ -207,11 +215,28 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
       }
     }
     setReferenceImages(prev => [...prev, ...next]);
+    setRefNotice('');
     e.target.value = '';
   };
 
   const removeReference = (index: number) => {
     setReferenceImages(prev => prev.filter((_, i) => i !== index));
+    setRefNotice('');
+  };
+
+  // 把当前画布上的结果图直接加入参考图，便于基于结果做迭代设计
+  const addCurrentAsReference = () => {
+    if (!currentImage) return;
+    if (referenceImages.includes(currentImage)) {
+      setRefNotice('当前结果已在参考图中');
+      return;
+    }
+    if (referenceImages.length >= MAX_REFS) {
+      setRefNotice(`参考图已满（${MAX_REFS} 张），请先移除一张`);
+      return;
+    }
+    setReferenceImages(prev => [...prev, currentImage]);
+    setRefNotice('已把当前结果加入参考图');
   };
 
   const selectVersion = (index: number) => {
@@ -278,6 +303,23 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
     })();
     return () => { cancelled = true; };
   }, []);
+
+  // 接收外部（设计资产 / 工作台结果）一键发送过来的参考图
+  useEffect(() => {
+    if (pendingReferences.length === 0) return;
+    const available = MAX_REFS - referenceImages.length;
+    if (available <= 0) {
+      setRefNotice(`参考图已满（${MAX_REFS} 张），请先移除一张再发送`);
+      onPendingReferencesHandled();
+      return;
+    }
+    const toAdd = pendingReferences.filter(img => !referenceImages.includes(img)).slice(0, available);
+    if (toAdd.length > 0) {
+      setReferenceImages(prev => [...prev, ...toAdd]);
+      setRefNotice(toAdd.length < pendingReferences.length ? `已达上限，仅加入 ${toAdd.length} 张` : '');
+    }
+    onPendingReferencesHandled();
+  }, [pendingReferences]);
 
   // 参考图/描述/版本变更时防抖落盘；生成或局部修改成功后会立即触发一次保存
   useEffect(() => {
@@ -484,6 +526,9 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
             )}
           </div>
           <input type="file" ref={fileInputRef} className="hidden" accept="image/*" multiple onChange={handleAddReferences} />
+          {refNotice && (
+            <p className="text-[10px] text-amber-600 leading-relaxed">{refNotice}</p>
+          )}
         </div>
 
         {/* 设计描述 */}
@@ -653,9 +698,10 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
                   className={`relative flex-shrink-0 w-20 h-14 rounded-lg overflow-hidden border-2 transition-all ${currentIndex === idx ? 'border-yellow-500' : 'border-transparent hover:border-gray-300'}`}
                   title={`版本 v${versions.length - idx}`}
                 >
-                  <img src={`data:image/png;base64,${img}`} alt={`版本 ${idx}`} className="w-full h-full object-cover" />
+                  <img src={`data:image/png;base64,${img}`} alt={`版本 ${idx}`} className="w-full h-full object-contain bg-gray-50" />
                   <span className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-[9px] text-center py-0.5">
                     v{versions.length - idx}
+                    {versionMeta[idx]?.kind === 'edit' ? ' · 局部修改' : ''}
                   </span>
                 </button>
               ))}
@@ -672,7 +718,21 @@ const SinglePageDesign: React.FC<SinglePageDesignProps> = ({
             <p className="text-[11px] text-gray-400 mt-0.5">拖拽框选区域后，填写修改提示词即可局部重绘</p>
           </div>
           {currentImage && (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <button
+                onClick={addCurrentAsReference}
+                title="把当前结果加入左侧参考图，用于继续迭代"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-yellow-300 bg-yellow-50 text-yellow-700 text-xs font-semibold hover:bg-yellow-100"
+              >
+                <ImagePlus size={14} /> 加入参考图
+              </button>
+              <button
+                onClick={() => onSendToWorkspaceRef(currentImage)}
+                title="把当前结果设为设计工作台的风格参考图"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100"
+              >
+                <Layout size={14} /> 用作工作台参考
+              </button>
               <button
                 onClick={() => onPreview(currentImage)}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-gray-700 text-xs font-semibold hover:bg-gray-50"

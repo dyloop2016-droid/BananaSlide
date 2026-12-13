@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { DesignAsset, AssetVersion, loadAssets, deleteAsset } from '../services/assetStorage';
-import { Layout, Brush, Download, Trash2, Images, Clock, ImageOff } from 'lucide-react';
+import { Layout, Brush, Download, Trash2, Images, Clock, ImageOff, Send } from 'lucide-react';
 
 interface DesignAssetsProps {
   onPreview: (image: string) => void;
+  onSendToWorkspaceRef: (image: string) => void;
+  onSendToSingleRef: (image: string) => void;
 }
 
 type Filter = 'all' | 'workspace' | 'single';
@@ -31,7 +33,7 @@ const downloadImage = (base64: string, name: string) => {
   document.body.removeChild(link);
 };
 
-const DesignAssets: React.FC<DesignAssetsProps> = ({ onPreview }) => {
+const DesignAssets: React.FC<DesignAssetsProps> = ({ onPreview, onSendToWorkspaceRef, onSendToSingleRef }) => {
   const [assets, setAssets] = useState<DesignAsset[]>([]);
   const [filter, setFilter] = useState<Filter>('all');
   const [loading, setLoading] = useState(true);
@@ -115,12 +117,13 @@ const DesignAssets: React.FC<DesignAssetsProps> = ({ onPreview }) => {
               const isWorkspace = asset.source === 'workspace';
               return (
                 <div key={asset.id} className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-lg transition-shadow flex flex-col">
-                  <div className="relative aspect-video bg-gray-100 group">
+                  <div className="relative aspect-[16/10] bg-gray-50 group">
                     {cover ? (
                       <img
                         src={`data:image/png;base64,${cover}`}
                         alt={asset.title}
-                        className="w-full h-full object-cover cursor-zoom-in"
+                        loading="lazy"
+                        className="w-full h-full object-contain cursor-zoom-in"
                         onClick={() => onPreview(cover)}
                       />
                     ) : (
@@ -140,7 +143,25 @@ const DesignAssets: React.FC<DesignAssetsProps> = ({ onPreview }) => {
                     >
                       <Trash2 size={14} />
                     </button>
-                    <div className="absolute bottom-2 right-2 bg-black/50 text-white text-[10px] px-2 py-0.5 rounded-full">
+                    {cover && (
+                      <div className="absolute inset-x-2 bottom-2 flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button
+                          onClick={() => onSendToWorkspaceRef(cover)}
+                          title="把当前图片设为设计工作台的风格参考图"
+                          className="flex-1 flex items-center justify-center gap-1 bg-white/95 hover:bg-blue-50 text-blue-700 border border-blue-200 rounded-md py-1 text-[10px] font-bold shadow-sm"
+                        >
+                          <Layout size={11} /> 用作工作台参考
+                        </button>
+                        <button
+                          onClick={() => onSendToSingleRef(cover)}
+                          title="把当前图片加入单页设计的参考图"
+                          className="flex-1 flex items-center justify-center gap-1 bg-white/95 hover:bg-yellow-50 text-yellow-700 border border-yellow-200 rounded-md py-1 text-[10px] font-bold shadow-sm"
+                        >
+                          <Brush size={11} /> 用作单页参考
+                        </button>
+                      </div>
+                    )}
+                    <div className="absolute top-2 right-10 bg-black/50 text-white text-[10px] px-2 py-0.5 rounded-full">
                       {asset.versions.length} 个版本
                     </div>
                   </div>
@@ -186,7 +207,7 @@ const DesignAssets: React.FC<DesignAssetsProps> = ({ onPreview }) => {
                               title={`v${versionNo} · ${kindLabel(v.kind)}${v.prompt ? ' · ' + v.prompt : ''}`}
                               onClick={() => onPreview(v.image)}
                             >
-                              <img src={`data:image/png;base64,${v.image}`} alt={`v${versionNo}`} className="w-full h-full object-cover" />
+                              <img src={`data:image/png;base64,${v.image}`} alt={`v${versionNo}`} loading="lazy" className="w-full h-full object-contain bg-gray-50" />
                               <div className="absolute bottom-0 left-0 right-0 bg-black/55 text-white text-[8px] flex items-center justify-between px-1 py-0.5">
                                 <span>v{versionNo}</span>
                                 <span className={v.kind === 'edit' ? 'text-yellow-300' : ''}>{kindLabel(v.kind)}</span>

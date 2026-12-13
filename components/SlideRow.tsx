@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { SlideData } from '../types';
-import { Loader2, Upload, Trash2, Download, RefreshCw, X, Sparkles, ZoomIn } from 'lucide-react';
+import { Loader2, Upload, Trash2, Download, RefreshCw, X, Sparkles, ZoomIn, Layout, Brush } from 'lucide-react';
 import { fileToBase64 } from '../services/geminiService';
 
 interface SlideRowProps {
@@ -10,9 +10,20 @@ interface SlideRowProps {
   onDelete: (id: string) => void;
   onGenerate: (id: string) => void;
   onPreview: (image: string) => void;
+  onSendToWorkspaceRef: (image: string) => void;
+  onSendToSingleRef: (image: string) => void;
 }
 
-const SlideRow: React.FC<SlideRowProps> = ({ slide, index, onUpdate, onDelete, onGenerate, onPreview }) => {
+const SlideRow: React.FC<SlideRowProps> = ({
+  slide,
+  index,
+  onUpdate,
+  onDelete,
+  onGenerate,
+  onPreview,
+  onSendToWorkspaceRef,
+  onSendToSingleRef
+}) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -194,15 +205,34 @@ const SlideRow: React.FC<SlideRowProps> = ({ slide, index, onUpdate, onDelete, o
                    )}
                  </div>
 
-                 {/* Download Button below image */}
+                 {/* Download and reuse buttons below image */}
                  {image && (
-                   <button
-                     onClick={() => downloadImage(image, idx)}
-                     className="flex items-center justify-center gap-2 bg-white border border-gray-200 text-gray-700 px-4 py-2 rounded-lg font-bold text-xs hover:bg-gray-50 hover:border-gray-300 shadow-sm transition-all"
-                   >
-                     <Download size={14} />
-                     下载此图
-                   </button>
+                   <div className="grid grid-cols-3 gap-2">
+                     <button
+                       onClick={() => downloadImage(image, idx)}
+                       className="flex items-center justify-center gap-1.5 bg-white border border-gray-200 text-gray-700 px-2 py-2 rounded-lg font-bold text-xs hover:bg-gray-50 hover:border-gray-300 shadow-sm transition-all"
+                       title="下载该结果"
+                     >
+                       <Download size={14} />
+                       下载
+                     </button>
+                     <button
+                       onClick={() => onSendToWorkspaceRef(image)}
+                       className="flex items-center justify-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700 px-2 py-2 rounded-lg font-bold text-xs hover:bg-blue-100 shadow-sm transition-all"
+                       title="设为设计工作台的风格参考图"
+                     >
+                       <Layout size={14} />
+                       设为参考
+                     </button>
+                     <button
+                       onClick={() => onSendToSingleRef(image)}
+                       className="flex items-center justify-center gap-1.5 bg-yellow-50 border border-yellow-200 text-yellow-700 px-2 py-2 rounded-lg font-bold text-xs hover:bg-yellow-100 shadow-sm transition-all"
+                       title="加入单页设计的参考图"
+                     >
+                       <Brush size={14} />
+                       发到单页
+                     </button>
+                   </div>
                  )}
                </div>
              )

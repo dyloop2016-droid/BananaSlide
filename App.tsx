@@ -74,8 +74,16 @@ const App: React.FC = () => {
   const [slidesLoaded, setSlidesLoaded] = useState(false);
   const [isBatchGenerating, setIsBatchGenerating] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [singleRefQueue, setSingleRefQueue] = useState<string[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const batchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = setTimeout(() => setToastMessage(null), 2600);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
 
   useEffect(() => {
     localStorage.setItem('bananaslide-apikeys', JSON.stringify(apiKeys));
@@ -159,6 +167,22 @@ const App: React.FC = () => {
 
   const deleteSlide = (id: string) => {
     setSlides(prev => prev.filter(s => s.id !== id));
+  };
+
+  // 一键把任意结果图设为设计工作台的风格参考图
+  const sendToWorkspaceRef = (image: string) => {
+    setSettings(prev => ({ ...prev, referenceImage: image }));
+    setActiveTab('workspace');
+    setPreviewImage(null);
+    setToastMessage('已设为设计工作台的风格参考图');
+  };
+
+  // 一键把任意结果图加入单页设计的参考图
+  const sendToSingleRef = (image: string) => {
+    setActiveTab('single');
+    setPreviewImage(null);
+    setSingleRefQueue(prev => (prev.includes(image) ? prev : [...prev, image]));
+    setToastMessage('已发送到单页设计参考图');
   };
 
   // 把一次工作台生成结果写入设计资产库：同一 slide 的多次生成会在同一资产上追加版本，历史不丢失
@@ -395,6 +419,8 @@ const App: React.FC = () => {
                       onDelete={deleteSlide}
                       onGenerate={generateSlide}
                       onPreview={setPreviewImage}
+                      onSendToWorkspaceRef={sendToWorkspaceRef}
+                      onSendToSingleRef={sendToSingleRef}
                     />
                   ))
                 )}
@@ -416,9 +442,16 @@ const App: React.FC = () => {
             apiKeys={apiKeys}
             onSettingsChange={setSettings}
             onPreview={setPreviewImage}
+            pendingReferences={singleRefQueue}
+            onPendingReferencesHandled={() => setSingleRefQueue([])}
+            onSendToWorkspaceRef={sendToWorkspaceRef}
           />
         ) : (
-          <DesignAssets onPreview={setPreviewImage} />
+          <DesignAssets
+            onPreview={setPreviewImage}
+            onSendToWorkspaceRef={sendToWorkspaceRef}
+            onSendToSingleRef={sendToSingleRef}
+          />
         )}
       </main>
 
@@ -437,6 +470,26 @@ const App: React.FC = () => {
               className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl" 
             />
           </div>
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-3">
+            <button
+              onClick={() => sendToWorkspaceRef(previewImage)}
+              className="flex items-center gap-2 bg-white/90 hover:bg-white text-blue-700 px-4 py-2 rounded-full text-sm font-bold shadow-lg"
+            >
+              <Layout size={16} /> 用作工作台参考图
+            </button>
+            <button
+              onClick={() => sendToSingleRef(previewImage)}
+              className="flex items-center gap-2 bg-white/90 hover:bg-white text-yellow-700 px-4 py-2 rounded-full text-sm font-bold shadow-lg"
+            >
+              <Brush size={16} /> 用作单页参考图
+            </button>
+          </div>
+        </div>
+      )}
+
+      {toastMessage && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] bg-gray-900 text-white text-sm font-semibold px-5 py-2.5 rounded-full shadow-xl animate-in fade-in slide-in-from-bottom-2">
+          {toastMessage}
         </div>
       )}
     </div>
